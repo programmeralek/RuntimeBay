@@ -62,6 +62,11 @@ class App implements OnDestroy {
   private tabCycleVisited: string[] = [];
   private tabCycleIndex = 0;
   private navigationUpdateQueued = false;
+  workflowTerminalMenuId = signal<string | null>(null);
+  workflowTerminalMenuPosition = signal({ x: 0, y: 0 });
+  workflowTerminalRenameId = signal<string | null>(null);
+  workflowTerminalNameDraft = signal('');
+  workflowTerminalRenameBusy = signal(false);
   serviceId = signal<string | null>(null);
   connected = signal(false);
   loading = signal(true);
@@ -196,6 +201,7 @@ class App implements OnDestroy {
   private focusLostListener = () => this.finishTabCycle();
   private environmentOutsideListener = (event: MouseEvent) => {
     if (!(event.target instanceof Element) || !event.target.closest('.environment-switcher')) this.environmentMenuOpen.set(false);
+    if (!(event.target instanceof Element) || !event.target.closest('.workflow-terminal-tab')) this.workflowTerminalMenuId.set(null);
   };
   private commandListener = (event: Event) => this.runCommand((event as CustomEvent<WorkspaceCommand>).detail);
   private terminalMissingListener = (event: Event) => {
@@ -353,8 +359,35 @@ class App implements OnDestroy {
     const tab = this.terminals.tabs().find(value => value.id === id && value.workflowId === projectId);
     if (!tab) return;
     this.terminals.selected.set(tab.id);
+    this.workflowTerminalMenuId.set(null);
     this.workflowTerminalIds[projectId] = tab.id;
     try { localStorage.setItem('runtimebay.workflowTerminalIds', JSON.stringify(this.workflowTerminalIds)); } catch { /* Selection still works when storage is unavailable. */ }
+  }
+  openWorkflowTerminalMenu(event: MouseEvent, id: string) {
+    event.preventDefault(); event.stopPropagation();
+    if (this.workflowTerminalRenameId() || !this.workflowTerminals().some(tab => tab.id === id)) return;
+    this.workflowTerminalMenuPosition.set({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 150)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 60)) });
+    this.workflowTerminalMenuId.set(id);
+  }
+  beginWorkflowTerminalRename(id: string) {
+    const tab = this.workflowTerminals().find(value => value.id === id);
+    if (!tab || this.workflowTerminalRenameBusy()) return;
+    this.workflowTerminalMenuId.set(null);
+    this.workflowTerminalRenameId.set(id);
+    this.workflowTerminalNameDraft.set(tab.name);
+  }
+  cancelWorkflowTerminalRename() {
+    if (this.workflowTerminalRenameBusy()) return;
+    this.workflowTerminalRenameId.set(null); this.workflowTerminalNameDraft.set('');
+  }
+  async saveWorkflowTerminalRename() {
+    const id = this.workflowTerminalRenameId(), name = this.workflowTerminalNameDraft().trim();
+    if (!id || this.workflowTerminalRenameBusy()) return;
+    if (!name || name.length > 128) { this.terminals.error.set('Enter a terminal name of up to 128 characters.'); return; }
+    this.workflowTerminalRenameBusy.set(true); this.terminals.error.set('');
+    try { await this.terminals.rename(id, name); this.workflowTerminalRenameId.set(null); this.workflowTerminalNameDraft.set(''); }
+    catch (error) { this.terminals.error.set((error as Error).message); }
+    finally { this.workflowTerminalRenameBusy.set(false); }
   }
   async addWorkflowTerminal() {
     const projectId = this.projectId(); if (!projectId || this.terminals.creating()) return;
@@ -556,6 +589,7 @@ class App implements OnDestroy {
     try { localStorage.setItem('runtimebay.workflowViews', JSON.stringify(this.workflowViews)); } catch { /* Workflow switching still works if storage is unavailable. */ }
   }
   setWorkflowView(view: 'runtime' | 'databases' | 'git' | 'editor') {
+    this.workflowTerminalMenuId.set(null); this.cancelWorkflowTerminalRename();
     this.view.set(view);
     this.rememberWorkflowView();
   }
@@ -591,6 +625,7 @@ class App implements OnDestroy {
   }
   selectProject(id: string | null, switchView = true) {
     if (this.projectId() === id) { if (switchView) this.restoreWorkflowView(id); return; }
+    this.workflowTerminalMenuId.set(null); this.cancelWorkflowTerminalRename();
     this.rememberWorkflowView();
     this.projectId.set(id);
     this.selectService(this.project()?.services[0]?.id || null);
