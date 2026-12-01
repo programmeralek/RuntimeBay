@@ -15,7 +15,7 @@ import java.util.concurrent.*;
 /** Runs the maintained Kafbat UI beside a linked Kafka container and exposes it only through the authenticated app gateway. */
 final class KafkaUiWorkspace implements AutoCloseable {
     static final String VERSION = "1.5.1";
-    static final String IMAGE = "ghcr.io/kafbat/kafka-ui:v1.5.1@sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1";
+    static final String IMAGE = "docker.io/kafbat/kafka-ui:v1.5.1@sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1";
     record View(String state, String message, String framePath, String version) {}
     private static final class Session {
         final String key, projectId, linkId, containerName, prefix, cookieName, gate = secret();
