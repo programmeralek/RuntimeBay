@@ -1,10 +1,12 @@
 import { Component, Input, OnChanges, OnDestroy, inject, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { dockerHostName, DockerDiscovery, DockerEnvironment, DockerOverview, DockerContainer } from './docker-types';
 import { LoadingService } from './loading/loading.service';
 import { ReviewedLogoDirective } from './reviewed-logo.directive';
 interface Link { id: string; projectId: string; context: string; endpoint: string; containerId: string; name: string; image: string }
 interface ContainerState { link: Link; state: string; status: string; ports: string; error: string | null }
+interface KafkaUiStatus { state: 'closed' | 'starting' | 'ready' | 'failed'; message: string; framePath: string | null; version: string }
 
 @Component({ selector: 'app-workflow-containers', standalone: true, imports: [FormsModule, ReviewedLogoDirective], templateUrl: './workflow-containers.html' })
 export class WorkflowContainers implements OnChanges, OnDestroy {
@@ -30,6 +32,11 @@ export class WorkflowContainers implements OnChanges, OnDestroy {
   readonly formError = signal('');
   readonly filter = signal('');
   readonly selectedId = signal('');
+  readonly kafkaUiLinkId = signal<string | null>(null);
+  readonly kafkaUiStatus = signal<KafkaUiStatus | null>(null);
+  readonly kafkaUiFrame = signal<SafeResourceUrl | null>(null);
+  readonly kafkaUiBusy = signal(false);
+  private sanitizer = inject(DomSanitizer);
   readonly visible = computed(() => this.candidates().filter(container => `${container.name} ${container.image} ${container.composeProject}`.toLowerCase().includes(this.filter().toLowerCase())));
   private controller = new AbortController();
   private hostController = new AbortController();
@@ -85,6 +92,36 @@ export class WorkflowContainers implements OnChanges, OnDestroy {
   containerProduct(image: string, name = ''): string {
     const logo = this.containerLogo(image, name);
     return logo === 'apachekafka' ? 'Apache Kafka' : logo === 'docker' ? 'Container image' : logo[0].toUpperCase() + logo.slice(1);
+  }
+  isKafka(link: Link) { return /(^|[^a-z])(kafka|cp-kafka)([^a-z]|$)/i.test(`${link.image} ${link.name}`); }
+  async openKafkaUi(link: Link) {
+    if (this.kafkaUiBusy()) return;
+    this.kafkaUiLinkId.set(link.id); this.kafkaUiStatus.set({ state: 'starting', message: 'Preparing Kafbat UI and connecting to Kafka…', framePath: null, version: '1.5.1' });
+    this.kafkaUiFrame.set(null); this.kafkaUiBusy.set(true);
+    try {
+      const value = await this.api<KafkaUiStatus>(this.path() + '/' + link.id + '/kafka-ui', 'POST', { environmentId: this.environmentId, workflowRevision: this.workflowRevision });
+      this.acceptKafkaUi(link.id, value);
+    } catch (error) {
+      this.kafkaUiStatus.set({ state: 'failed', message: (error as Error).message, framePath: null, version: '1.5.1' });
+    } finally { this.kafkaUiBusy.set(false); }
+  }
+  private acceptKafkaUi(id: string, value: KafkaUiStatus) {
+    if (this.kafkaUiLinkId() !== id) return;
+    this.kafkaUiStatus.set(value);
+    if (value.state === 'ready' && value.framePath) {
+      const expected = '/kafka/' + this.projectId + '/' + id + '/';
+      if (value.framePath !== expected) throw new Error('Invalid Kafka UI address');
+      this.kafkaUiFrame.set(this.sanitizer.bypassSecurityTrustResourceUrl(value.framePath));
+    } else this.kafkaUiFrame.set(null);
+  }
+  async closeKafkaUi(): Promise<boolean> {
+    const id = this.kafkaUiLinkId(); if (!id || this.kafkaUiBusy()) return false;
+    this.kafkaUiBusy.set(true);
+    let closed = false;
+    try { await this.api(this.path() + '/' + id + '/kafka-ui', 'DELETE'); closed = true; }
+    catch (error) { this.error.set((error as Error).message); }
+    finally { this.kafkaUiBusy.set(false); if (closed) { this.kafkaUiLinkId.set(null); this.kafkaUiStatus.set(null); this.kafkaUiFrame.set(null); } }
+    return closed;
   }
   async startDependency(resourceId: string) {
     await this.load(); await this.refresh();
@@ -161,6 +198,7 @@ export class WorkflowContainers implements OnChanges, OnDestroy {
   }
   async action(link: Link, action: 'start' | 'stop' | 'restart' | 'resume' | 'unlink') {
     if (this.pending().includes(link.id)) return;
+    if (this.kafkaUiLinkId() === link.id && ['unlink', 'stop', 'restart'].includes(action) && !await this.closeKafkaUi()) return;
     const revision = this.revision; this.pending.update(ids => [...ids, link.id]); this.error.set('');
     await this.tasks.run(action === 'unlink' ? 'Unlinking container…' : `${action === 'stop' ? 'Stopping' : action === 'start' ? 'Starting' : action === 'restart' ? 'Restarting' : 'Resuming'} ${link.name}…`, async () => {
       try {

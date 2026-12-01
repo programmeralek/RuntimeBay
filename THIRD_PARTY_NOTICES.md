@@ -52,6 +52,14 @@ dbeaver/cloudbeaver:26.2.2@sha256:7298c59289e9519d8913083c85f3ceb475aa12db0f58e8
 
 CloudBeaver Community uses [Apache-2.0](https://github.com/dbeaver/cloudbeaver/blob/devel/LICENSE). Its image, JDBC drivers, and transitive dependencies retain their own licenses and notices; the entire image is not being described as a single Apache-licensed artifact. Upstream branding is retained. Runtime Bay does not bundle that image or copy CloudBeaver application source into its app. See [database integration](docs/databases.md).
 
+**Kafbat UI v1.5.1** provides the embedded Kafka operations workspace. Runtime Bay pulls its official image on demand, pinned to the upstream multi-architecture digest:
+
+```text
+ghcr.io/kafbat/kafka-ui:v1.5.1@sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1
+```
+
+Kafbat UI is licensed under [Apache-2.0](https://github.com/kafbat/kafka-ui/blob/main/LICENSE); upstream source and documentation are at [kafbat/kafka-ui](https://github.com/kafbat/kafka-ui) and [Kafbat UI docs](https://ui.docs.kafbat.io/). Runtime Bay does not bundle or redistribute the container image. The container and its dependencies retain their individual notices and licenses.
+
 ## User-installed and system components
 
 | Component | Relationship to Runtime Bay | License reference |

@@ -24,6 +24,7 @@ final class ApiServer implements AutoCloseable {
     private final WorkflowManifests manifests;
     private final WorkflowPlans plans;
     private final DatabaseWorkspace databases;
+    private final KafkaUiWorkspace kafkaUi;
     private final GitWorkspace git;
     private final EditorFiles editor;
     private final MachineHosts machineHosts;
@@ -56,6 +57,7 @@ final class ApiServer implements AutoCloseable {
         terminals = new TerminalManager(store, supervisor.resolveSibling("runtimebay-terminal"), hostPasswords);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 32);
         databases = new DatabaseWorkspace(store, new CloudBeaverRuntime(docker), "http://127.0.0.1:" + port());
+        kafkaUi = new KafkaUiWorkspace(docker, workflowContainers, machineHosts, hostPasswords, hostSshControls, "http://127.0.0.1:" + port());
         git = new GitWorkspace(store);
         editor = new EditorFiles(store);
         server.setExecutor(requests);
@@ -70,6 +72,7 @@ final class ApiServer implements AutoCloseable {
             if (!("127.0.0.1:" + port()).equals(host)) throw new ApiException(403, "Invalid host");
             String path = exchange.getRequestURI().getPath();
             if (path.startsWith("/database/")) { databases.proxy(exchange); return; }
+            if (path.startsWith("/kafka/")) { kafkaUi.proxy(exchange); return; }
             if (path.startsWith("/api/")) {
                 String auth = exchange.getRequestHeaders().getFirst("Authorization");
                 if (auth == null || !MessageDigest.isEqual(("Bearer " + token).getBytes(StandardCharsets.UTF_8), auth.getBytes(StandardCharsets.UTF_8)))
@@ -162,6 +165,13 @@ final class ApiServer implements AutoCloseable {
             }
             if (parts.length == 5 && parts[4].equals("links") && method.equals("GET")) { json(e, 200, workflowContainers.list(project)); return; }
             if (parts.length == 5 && parts[4].equals("status") && method.equals("GET")) { json(e, 200, workflowContainers.status(runtimes.workflows().effectiveContainers(project))); return; }
+            if (parts.length == 6 && parts[5].equals("kafka-ui")) {
+                String id = parts[4];
+                var link = runtimes.workflows().effectiveContainers(project).stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow(() -> new ApiException(404, "Workflow container not found"));
+                if (method.equals("GET")) { var view = kafkaUi.status(project, id); kafkaUi.authorizeFrame(e, project, id); json(e, 200, view); return; }
+                if (method.equals("POST")) { var selection = body(e); runtimes.workflows().requireSelection(project, string(selection, "environmentId"), string(selection, "workflowRevision")); var view = kafkaUi.start(project, link); kafkaUi.authorizeFrame(e, project, id); json(e, 200, view); return; }
+                if (method.equals("DELETE")) { json(e, 200, kafkaUi.stop(project, id)); return; }
+            }
             if (parts.length == 5 && method.equals("DELETE")) { runtimes.workflows().requireUnsharedLink(parts[4]); workflowContainers.remove(project, parts[4]); json(e, 200, Map.of("ok", true)); return; }
             if (parts.length == 6 && method.equals("POST")) { var selection = body(e); runtimes.workflows().requireSelection(project, string(selection, "environmentId"), string(selection, "workflowRevision")); var link = runtimes.workflows().effectiveContainers(project).stream().filter(l -> l.id().equals(parts[4])).findFirst().orElseThrow(() -> new ApiException(404, "Workflow container not found")); workflowContainers.action(link, parts[5]); json(e, 200, Map.of("ok", true)); return; }
         }
@@ -540,7 +550,7 @@ final class ApiServer implements AutoCloseable {
         e.getResponseBody().write(bytes);
     }
     @Override public void close() {
-        server.stop(0); plans.close(); tunnels.close(); machineHosts.close(); databases.close(); terminals.close(); requests.shutdownNow();
+        server.stop(0); plans.close(); kafkaUi.close(); tunnels.close(); databases.close(); terminals.close(); machineHosts.close(); requests.shutdownNow();
         hostPasswords.close();
         try (DirectoryStream<Path> sockets = Files.newDirectoryStream(hostSshControls)) { for (Path socket : sockets) Files.deleteIfExists(socket); }
         catch (IOException e) { System.err.println("Could not clean SSH control sockets"); }

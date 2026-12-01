@@ -60,6 +60,7 @@ Your project files stay in their existing folders. Runtime Bay saves the command
 | **Workflow environments** | Create, rename, review, select, or remove environments. Bind each service to a machine and each container dependency to a saved container target; review effective changes before applying. In-use hosts and Docker connections are protected. Remote-bound services cannot fall back to local execution. |
 | **Existing resource attachments** | Attach configured services, saved CloudBeaver connection references, and host terminal shortcuts per environment. Missing sources stay visible for explicit rebinding; unlinking preserves the source. Share pinned container references through the existing controls. |
 | **Workflow containers** | Link existing local or remote containers to a project workflow; inspect live status/ports and start, stop, restart, or unlink dependencies. |
+| **Kafka UI** | Open the maintained Kafbat UI inside a linked Kafka container card to inspect brokers, topics, messages, and consumer groups. |
 | **Workspace terminals** | Open independent interactive zsh tabs below your projects with **＋ Terminal** or **⌘T**; rename, resize, switch, and close shells without leaving the app. Tab names and starting host/directory persist after quitting; selecting a restored tab opens a fresh shell. |
 | **Runtime inspector** | Inspect bounded stdout/stderr output, filter and copy logs, see process IDs and observed TCP listeners. |
 | **Containers** | Create stopped containers; start, stop, restart, pause, resume, and remove stopped containers; inspect logs and resource usage. |
@@ -99,6 +100,8 @@ Open a project, choose **Databases**, then **Open database workspace**. Runtime 
 The navigator, table grid, filters, sorting, SQL editor, and result grids belong to CloudBeaver. Grid changes are staged until **Save**; manual transaction mode also provides **Commit** and **Rollback**. SQL executes only when requested and follows that connection's transaction mode. Switching Runtime Bay views preserves the embedded editor. Connections and saved scripts survive app restarts; active transactions and unsaved edits should be resolved before closing the workspace or app.
 
 See [database architecture, storage, and limitations](docs/databases.md). CloudBeaver is an optional Apache-2.0 dependency, downloaded from its official container registry; it is not copied into the app bundle.
+
+For a linked Kafka container, choose **Kafka UI** on its container card. Runtime Bay starts the official Kafbat UI image on that same Docker host and network, connects it to the container’s internal Kafka listener, and embeds it in the workflow. This opens Kafbat’s broker, topic, consumer group, and message tools; changes made there apply directly to Kafka. Close the panel to stop the temporary UI companion while leaving Kafka running. The first use downloads the pinned image. Saved SSH hosts use an SSH loopback forward for the UI panel.
 
 ## Architecture
 
@@ -257,6 +260,7 @@ GSAP is free of charge under its own terms; it is not an MIT/Apache dependency. 
 | External integration | Distribution | License / ownership |
 | --- | --- | --- |
 | CloudBeaver Community 26.2.2 | Optional official container image, downloaded on demand and pinned by digest | [Apache-2.0](https://github.com/dbeaver/cloudbeaver/blob/devel/LICENSE); drivers and image dependencies retain their own notices |
+| Kafbat UI 1.5.1 | Optional official container image, downloaded on demand and pinned by digest | [Apache-2.0](https://github.com/kafbat/kafka-ui/blob/main/LICENSE); image dependencies retain their own notices |
 | Docker CLI and engine | User-installed; not bundled | Docker CLI is [Apache-2.0](https://github.com/docker/cli/blob/master/LICENSE); the chosen engine or Docker Desktop distribution has its own terms |
 | OpenSSH | macOS system client; not bundled | [Upstream OpenSSH notices](https://www.openssh.com/txt/LICENCE) and the system distribution's notices |
 

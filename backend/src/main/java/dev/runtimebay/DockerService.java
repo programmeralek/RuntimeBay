@@ -261,6 +261,18 @@ final class DockerService implements AutoCloseable {
         String containerName = text(object, "Name").replaceFirst("^/", "");
         return new Details(id, containerName, text(config, "Image"), text(state, "Status"), text(state, "StartedAt"), text(state, "FinishedAt"), number(state, "ExitCode").intValue(), text(child(host, "RestartPolicy"), "Name"), mounts, new ArrayList<>(child(child(object, "NetworkSettings"), "Networks").keySet()), tail(output, 65536), metrics, metricsError);
     }
+    JsonObject inspectLinked(WorkflowContainers.Link link) {
+        Environment env = resolve(link.context(), link.endpoint());
+        return inspect(env, link.containerId());
+    }
+    Result runLinked(WorkflowContainers.Link link, List<String> arguments, Duration timeout) {
+        Environment env = resolve(link.context(), link.endpoint());
+        return on(env, arguments, timeout, null);
+    }
+    HostRegistry.Host sshHost(String context, String endpoint) {
+        Environment env = resolve(context, endpoint);
+        return env.machineName() == null ? null : machine(env.name());
+    }
     void action(String name, String endpoint, String id, String action) {
         containerId(id);
         ReentrantLock lock = locks[Math.floorMod((name + id).hashCode(), locks.length)]; lock.lock();
